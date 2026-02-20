@@ -7,8 +7,25 @@ import aiRouter from "./routes/ai.js";
 const app = express();
 const PORT = parseInt(process.env["PORT"] ?? "3001", 10);
 
-// ─── Middleware ───
-app.use(cors());
+// ─── CORS origin whitelist ───
+const ALLOWED_ORIGINS = [
+    "http://localhost:5173",           // Vite dev
+    "http://localhost:4173",           // Vite preview
+    process.env["FRONTEND_URL"],       // Production URL (set in .env)
+].filter(Boolean) as string[];
+
+app.use(
+    cors({
+        origin(origin, callback) {
+            // Allow requests with no origin (curl, Postman, server-to-server)
+            if (!origin) return callback(null, true);
+            if (ALLOWED_ORIGINS.includes(origin)) return callback(null, true);
+            callback(new Error(`Origin ${origin} not allowed by CORS`));
+        },
+        credentials: true,
+    })
+);
+
 app.use(express.json());
 
 // ─── Routes ───
@@ -26,4 +43,5 @@ app.listen(PORT, () => {
     console.log(`   GET  /api/data   — portfolio data`);
     console.log(`   POST /api/ai     — AI agent`);
     console.log(`   GET  /api/health — health check`);
+    console.log(`   Allowed origins: ${ALLOWED_ORIGINS.join(", ")}`);
 });

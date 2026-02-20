@@ -1,0 +1,10 @@
+name = "portfolio-api"
+main = "src/worker.ts"
+compatibility_date = "2024-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+FRONTEND_URL = "https://5a5f1ee4.portfolio-suraj-etw.pages.dev"
+
+# Secrets (set via `wrangler secret put`):
+# - OPENAI_API_KEY

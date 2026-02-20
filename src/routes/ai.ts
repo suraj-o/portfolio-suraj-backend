@@ -10,6 +10,7 @@ const openai = new OpenAI({
     apiKey: process.env["OPENAI_API_KEY"],
 });
 
+
 // ─── Rate Limiting (5 AI requests per day per IP) ───
 const DAILY_LIMIT = 5;
 const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
@@ -24,7 +25,6 @@ function checkRateLimit(ip: string): { allowed: boolean; remaining: number } {
     const now = Date.now();
     const entry = rateLimitMap.get(ip);
 
-    // Reset if past midnight or no entry
     if (!entry || now >= entry.resetAt) {
         const tomorrow = new Date();
         tomorrow.setHours(24, 0, 0, 0);
@@ -84,8 +84,9 @@ router.post("/", async (req, res) => {
             return;
         }
 
-        // ─── Rate limit check ───
         const ip = getClientIP(req);
+
+        // ─── Rate limit check ───
         const { allowed, remaining } = checkRateLimit(ip);
 
         if (!allowed) {
