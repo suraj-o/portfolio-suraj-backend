@@ -1,4 +1,5 @@
 import { Router } from "express";
+import type { Request } from "express";
 import OpenAI from "openai";
 import { DATA } from "../data.js";
 import type { AIRequest, AIResponse } from "../types.js";
@@ -8,6 +9,44 @@ const router = Router();
 const openai = new OpenAI({
     apiKey: process.env["OPENAI_API_KEY"],
 });
+
+// ─── Rate Limiting (5 AI requests per day per IP) ───
+const DAILY_LIMIT = 5;
+const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
+
+function getClientIP(req: Request): string {
+    const forwarded = req.headers["x-forwarded-for"];
+    if (typeof forwarded === "string") return forwarded.split(",")[0]?.trim() ?? "unknown";
+    return req.ip ?? req.socket.remoteAddress ?? "unknown";
+}
+
+function checkRateLimit(ip: string): { allowed: boolean; remaining: number } {
+    const now = Date.now();
+    const entry = rateLimitMap.get(ip);
+
+    // Reset if past midnight or no entry
+    if (!entry || now >= entry.resetAt) {
+        const tomorrow = new Date();
+        tomorrow.setHours(24, 0, 0, 0);
+        rateLimitMap.set(ip, { count: 1, resetAt: tomorrow.getTime() });
+        return { allowed: true, remaining: DAILY_LIMIT - 1 };
+    }
+
+    if (entry.count >= DAILY_LIMIT) {
+        return { allowed: false, remaining: 0 };
+    }
+
+    entry.count += 1;
+    return { allowed: true, remaining: DAILY_LIMIT - entry.count };
+}
+
+// Clean up expired entries every hour
+setInterval(() => {
+    const now = Date.now();
+    for (const [ip, entry] of rateLimitMap.entries()) {
+        if (now >= entry.resetAt) rateLimitMap.delete(ip);
+    }
+}, 60 * 60 * 1000);
 
 const SYSTEM_PROMPT = `You are an AI assistant embedded in Suraj's terminal portfolio.
 Answer questions about Suraj based ONLY on the data provided below.
@@ -45,6 +84,20 @@ router.post("/", async (req, res) => {
             return;
         }
 
+        // ─── Rate limit check ───
+        const ip = getClientIP(req);
+        const { allowed, remaining } = checkRateLimit(ip);
+
+        if (!allowed) {
+            const response: AIResponse = {
+                message: "You've used all 5 AI prompts for today! Don't worry — you can still explore everything using CLI commands. Type 'help' to see all available commands, or use '/' to browse them. Your AI credits will reset at midnight.",
+                equivalentCmd: "help",
+                remaining: 0,
+            };
+            res.status(429).json(response);
+            return;
+        }
+
         const completion = await openai.chat.completions.create({
             model: "gpt-4o-mini",
             max_tokens: 400,
@@ -73,6 +126,7 @@ router.post("/", async (req, res) => {
         const response: AIResponse = {
             message: aiMessage,
             equivalentCmd,
+            remaining,
             ...(openUrl ? { openUrl } : {}),
         };
 
@@ -87,6 +141,7 @@ router.post("/", async (req, res) => {
             message:
                 "I couldn't connect to my brain right now. Try a direct command instead! Type 'help' to see all available commands.",
             equivalentCmd: "help",
+            remaining: -1,
             error: errorMessage,
         });
     }

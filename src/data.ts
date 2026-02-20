@@ -46,6 +46,14 @@ export const DATA: PortfolioData = {
             "Grafana",
             "Python",
         ],
+        AI: [
+            "OpenAI API",
+            "LangChain",
+            "RAG",
+            "Prompt Engineering",
+            "Vector Database",
+            "Hugging Face",
+        ],
     },
 
     experience: [
